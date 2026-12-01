@@ -8,6 +8,7 @@ const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, (char) => (
 const formatDate = (value) => new Intl.DateTimeFormat('en-LK', { dateStyle:'medium', timeStyle:'short' }).format(new Date(value));
 const statusClass = (status) => status.toLowerCase().replaceAll(' ', '-');
 let notificationCache = [];
+let agentPolicyCache = [];
 
 async function request(path, options = {}) {
   const token = sessionStorage.getItem(AGENT_TOKEN);
@@ -43,14 +44,56 @@ function setView(signedIn) {
     const agent = JSON.parse(sessionStorage.getItem(AGENT_USER) || '{}');
     $('#agent-welcome').textContent = `Signed in as ${agent.fullName || 'Insurance Agent'}`;
     loadNotifications();
+    loadAgentPolicies();
+    loadAgentRequests();
   }
+}
+
+function agentPolicyMarkup(policy) {
+  return `<form class="agent-policy-form" data-policy-id="${policy.id}">
+    <div class="record-head"><div><span class="reference">${escapeHtml(policy.code)}</span><h3>${escapeHtml(policy.name)}</h3></div><span class="status-pill ${policy.active ? 'approved' : 'rejected'}">${policy.active ? 'Available' : 'Hidden'}</span></div>
+    <div class="form-grid">
+      <div class="field"><label>Policy name</label><input name="name" value="${escapeHtml(policy.name)}" required minlength="3" maxlength="100"></div>
+      <div class="field"><label>Tagline</label><input name="tagline" value="${escapeHtml(policy.tagline)}" required minlength="5" maxlength="160"></div>
+      <div class="field full"><label>Description</label><textarea name="description" required minlength="20" maxlength="1000">${escapeHtml(policy.description)}</textarea></div>
+      <div class="field"><label>Annual premium (LKR)</label><input name="annualPremium" type="number" min="1" step="0.01" value="${policy.annual_premium}" required></div>
+      <div class="field"><label>Maximum coverage (LKR)</label><input name="coverageLimit" type="number" min="1" step="0.01" value="${policy.coverage_limit}" required></div>
+      <div class="field"><label>Policy excess (LKR)</label><input name="deductible" type="number" min="0" step="0.01" value="${policy.deductible}" required></div>
+      <div class="field full"><label>Benefits <span class="optional">One benefit per line</span></label><textarea name="benefits" required>${escapeHtml(policy.benefits.join('\n'))}</textarea></div>
+    </div>
+    <div class="policy-admin-options"><label><input name="featured" type="checkbox" ${policy.featured ? 'checked' : ''}> Highlight as most popular</label><label><input name="active" type="checkbox" ${policy.active ? 'checked' : ''}> Available to customers</label></div>
+    <button class="btn btn-primary" type="submit">Save policy changes</button>
+  </form>`;
+}
+
+async function loadAgentPolicies() {
+  const list = $('#agent-policy-list');
+  list.innerHTML = '<div class="empty">Loading policies…</div>';
+  try {
+    agentPolicyCache = await request('/agent/policies');
+    list.innerHTML = agentPolicyCache.length ? agentPolicyCache.map(agentPolicyMarkup).join('') : '<div class="empty">No policies have been configured.</div>';
+  } catch (error) { list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
+}
+
+function insuranceRequestMarkup(requestItem) {
+  const statuses = ['Pending','Contacted','Quoted','Converted','Closed'];
+  return `<article class="agent-card"><div class="record-head"><div><span class="reference">${escapeHtml(requestItem.reference_number)}</span><h2>${escapeHtml(requestItem.vehicle_registration_number)} · ${escapeHtml(requestItem.vehicle_model)}</h2><span class="contact-target">Submitted ${formatDate(requestItem.submitted_at)}</span></div><span class="status-pill ${statusClass(requestItem.status)}">${escapeHtml(requestItem.status)}</span></div><div class="agent-card-grid"><div><b>Customer</b>${escapeHtml(requestItem.full_name)}<br><a href="mailto:${escapeHtml(requestItem.email)}">${escapeHtml(requestItem.email)}</a><br><a href="tel:${escapeHtml(requestItem.contact_number)}">${escapeHtml(requestItem.contact_number)}</a></div><div><b>Vehicle</b>${escapeHtml(requestItem.vehicle_type)} · ${requestItem.manufacturing_year}<br>${escapeHtml(requestItem.vehicle_model)}<br>${escapeHtml(requestItem.vehicle_registration_number)}</div><div><b>Preferred cover</b>${escapeHtml(requestItem.preferred_insurance_type)}<br>Assigned: ${escapeHtml(requestItem.assigned_agent_name || 'Not assigned')}</div></div>${requestItem.additional_details ? `<div class="agent-description"><b>Additional details</b><p>${escapeHtml(requestItem.additional_details)}</p></div>` : '<p class="small-note">No additional details were provided.</p>'}<form class="insurance-request-status-form status-form" data-id="${requestItem.id}"><label><span>Request status</span><select name="status">${statuses.map((status) => `<option ${status === requestItem.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label><label><span>Note visible to customer</span><input name="note" maxlength="500" value="${escapeHtml(requestItem.agent_note || '')}" placeholder="Explain the quotation or next step"></label><button class="btn btn-primary" type="submit">Save update</button></form></article>`;
+}
+
+async function loadAgentRequests() {
+  const list = $('#agent-request-list');
+  list.innerHTML = '<div class="empty">Loading insurance requests…</div>';
+  try {
+    const requests = await request('/agent/insurance-requests');
+    list.innerHTML = requests.length ? requests.map(insuranceRequestMarkup).join('') : '<div class="empty">No vehicle insurance requests have been submitted.</div>';
+  } catch (error) { list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
 }
 
 function signOut() {
   sessionStorage.removeItem(AGENT_TOKEN);
   sessionStorage.removeItem(AGENT_USER);
   notificationCache = [];
-  setView(false);
+  location.replace('/login.html');
 }
 
 function updateMetrics(rows) {
@@ -168,6 +211,18 @@ $('#agent-login-form').addEventListener('submit', async (event) => {
 
 $('#agent-logout').addEventListener('click', signOut);
 $('#refresh-agent').addEventListener('click', loadNotifications);
+$('#refresh-agent-policies').addEventListener('click', loadAgentPolicies);
+$('#refresh-agent-requests').addEventListener('click', loadAgentRequests);
+document.querySelector('.agent-admin-nav').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-agent-panel]');
+  if (!button) return;
+  const selected = button.dataset.agentPanel;
+  $('#agent-claims-panel').classList.toggle('hidden', selected !== 'claims');
+  $('#agent-policies-panel').classList.toggle('hidden', selected !== 'policies');
+  $('#agent-requests-panel').classList.toggle('hidden', selected !== 'requests');
+  document.querySelectorAll('[data-agent-panel]').forEach((item) => item.classList.toggle('active', item === button));
+  $('#refresh-agent').classList.toggle('hidden', selected !== 'claims');
+});
 $('#agent-search').addEventListener('input', renderNotifications);
 $('#agent-status-filter').addEventListener('change', renderNotifications);
 $('#agent-notifications').addEventListener('submit', (event) => {
@@ -187,4 +242,42 @@ $('#agent-notifications').addEventListener('click', (event) => {
   updateStatus(form.dataset.id, status, note || (status === 'Approved' ? 'Your vehicle claim has been approved.' : ''), button);
 });
 
-setView(Boolean(sessionStorage.getItem(AGENT_TOKEN)));
+$('#agent-policy-list').addEventListener('submit', async (event) => {
+  const form = event.target.closest('.agent-policy-form');
+  if (!form) return;
+  event.preventDefault();
+  if (!form.reportValidity()) return;
+  const button = form.querySelector('button[type=submit]');
+  const data = Object.fromEntries(new FormData(form));
+  const payload = {
+    name:data.name, tagline:data.tagline, description:data.description,
+    annualPremium:data.annualPremium, coverageLimit:data.coverageLimit, deductible:data.deductible,
+    benefits:data.benefits.split('\n').map((item) => item.trim()).filter(Boolean),
+    featured:form.elements.featured.checked, active:form.elements.active.checked
+  };
+  button.disabled = true;
+  try {
+    const result = await request(`/agent/policies/${form.dataset.policyId}`, { method:'PATCH', body:JSON.stringify(payload) });
+    toast(result.message);
+    await loadAgentPolicies();
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+$('#agent-request-list').addEventListener('submit', async (event) => {
+  const form = event.target.closest('.insurance-request-status-form');
+  if (!form) return;
+  event.preventDefault();
+  const button = form.querySelector('button[type=submit]');
+  const data = Object.fromEntries(new FormData(form));
+  button.disabled = true;
+  try {
+    const result = await request(`/agent/insurance-requests/${form.dataset.id}`, { method:'PATCH', body:JSON.stringify(data) });
+    toast(result.message);
+    await loadAgentRequests();
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+if (sessionStorage.getItem(AGENT_TOKEN)) setView(true);
+else location.replace('/login.html');

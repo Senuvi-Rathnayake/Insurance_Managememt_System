@@ -1,7 +1,7 @@
 const app = require('./app');
 const config = require('./config');
 const db = require('./database/h2');
-const { seedDevelopmentAgent, seedMockReviews } = require('./services/seed-agent');
+const { seedDevelopmentAgent, seedMockReviews, seedVehiclePolicies } = require('./services/seed-agent');
 
 let server;
 
@@ -10,6 +10,7 @@ async function start() {
     await db.startDatabase();
     await seedDevelopmentAgent();
     await seedMockReviews();
+    await seedVehiclePolicies();
     server = app.listen(config.port, () => console.log(`SecureLife is available at http://localhost:${config.port}`));
   } catch (error) {
     console.error(`Startup failed: ${error.message}`);

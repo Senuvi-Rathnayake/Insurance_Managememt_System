@@ -21,6 +21,51 @@ router.post('/login', validate(schemas.agentLogin), async (req, res, next) => {
 
 router.use(requireAgent);
 
+router.get('/policies', async (req, res, next) => {
+  try {
+    const result = await db.query(`SELECT id, code, name, tagline, description, annual_premium, coverage_limit,
+      deductible, benefits, featured, active, display_order, updated_at
+      FROM insurance_policies ORDER BY display_order, annual_premium`);
+    return res.json(result.rows.map((row) => ({ ...row, benefits: JSON.parse(row.benefits || '[]') })));
+  } catch (error) { return next(error); }
+});
+
+router.patch('/policies/:id', validate(schemas.policyUpdate), async (req, res, next) => {
+  try {
+    const existing = await db.query('SELECT id FROM insurance_policies WHERE id=$1', [req.params.id]);
+    if (!existing.rows[0]) return res.status(404).json({ message: 'Policy not found.' });
+    const d = req.validated;
+    if (d.featured) await db.query('UPDATE insurance_policies SET featured=FALSE WHERE id<>$1', [req.params.id]);
+    await db.query(`UPDATE insurance_policies SET name=$1, tagline=$2, description=$3, annual_premium=$4,
+      coverage_limit=$5, deductible=$6, benefits=$7, featured=$8, active=$9,
+      updated_by_agent_id=$10, updated_at=CURRENT_TIMESTAMP WHERE id=$11`, [d.name, d.tagline, d.description,
+      d.annualPremium, d.coverageLimit, d.deductible, JSON.stringify(d.benefits), d.featured, d.active, req.user.id, req.params.id]);
+    return res.json({ message: 'Policy updated successfully.' });
+  } catch (error) { return next(error); }
+});
+
+router.get('/insurance-requests', async (req, res, next) => {
+  try {
+    const result = await db.query(`SELECT r.id, r.reference_number, r.full_name, r.email, r.contact_number,
+      r.vehicle_registration_number, r.vehicle_type, r.vehicle_model, r.manufacturing_year,
+      r.preferred_insurance_type, r.additional_details, r.status, r.agent_note, r.submitted_at, r.updated_at,
+      a.full_name AS assigned_agent_name
+      FROM insurance_requests r LEFT JOIN agents a ON a.id=r.assigned_agent_id
+      ORDER BY CASE WHEN r.status='Pending' THEN 0 ELSE 1 END, r.submitted_at DESC`);
+    return res.json(result.rows);
+  } catch (error) { return next(error); }
+});
+
+router.patch('/insurance-requests/:id', validate(schemas.insuranceRequestUpdate), async (req, res, next) => {
+  try {
+    const existing = await db.query('SELECT id FROM insurance_requests WHERE id=$1', [req.params.id]);
+    if (!existing.rows[0]) return res.status(404).json({ message: 'Insurance request not found.' });
+    await db.query(`UPDATE insurance_requests SET status=$1, agent_note=$2, assigned_agent_id=$3,
+      updated_at=CURRENT_TIMESTAMP WHERE id=$4`, [req.validated.status, req.validated.note || null, req.user.id, req.params.id]);
+    return res.json({ message: 'Insurance request updated successfully.' });
+  } catch (error) { return next(error); }
+});
+
 router.get('/notifications', async (req, res, next) => {
   try {
     const result = await db.query(`SELECT n.id, n.reference_number, n.contact_number, n.incident_type, n.incident_at,

@@ -48,3 +48,43 @@ test('payment validation rejects an invalid card number', () => {
   });
   assert.equal(result.success, false);
 });
+
+test('agent policy update accepts a complete vehicle plan', () => {
+  const result = schemas.policyUpdate.safeParse({
+    name:'Comprehensive Motor', tagline:'Balanced protection for every road',
+    description:'Broad vehicle protection for accidents, theft, fire and natural hazards.',
+    annualPremium:'36500', coverageLimit:'3000000', deductible:'15000',
+    benefits:['Accidental damage cover', 'Roadside assistance'], featured:true, active:true
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.data.annualPremium, 36500);
+});
+
+test('agent policy update requires at least one benefit', () => {
+  const result = schemas.policyUpdate.safeParse({
+    name:'Essential Motor', tagline:'Reliable everyday protection',
+    description:'Practical vehicle protection for important everyday driving risks.',
+    annualPremium:18500, coverageLimit:1000000, deductible:25000,
+    benefits:[], featured:false, active:true
+  });
+  assert.equal(result.success, false);
+});
+
+test('vehicle insurance request accepts complete customer and vehicle details', () => {
+  const result = schemas.insuranceRequest.safeParse({
+    fullName:'Sam Perera', email:'sam@example.com', contactNumber:'+94 77 123 4567',
+    vehicleRegistrationNumber:'cab-1234', vehicleType:'Car', vehicleModel:'Toyota Corolla',
+    manufacturingYear:'2022', preferredPolicyId:'2', additionalDetails:'Please contact me after 5 PM.'
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.data.vehicleRegistrationNumber, 'CAB-1234');
+});
+
+test('vehicle insurance request rejects an invalid manufacturing year', () => {
+  const result = schemas.insuranceRequest.safeParse({
+    fullName:'Sam Perera', email:'sam@example.com', contactNumber:'+94 77 123 4567',
+    vehicleRegistrationNumber:'CAB-1234', vehicleType:'Car', vehicleModel:'Toyota Corolla',
+    manufacturingYear:'1900', preferredPolicyId:'2', additionalDetails:''
+  });
+  assert.equal(result.success, false);
+});

@@ -1,4 +1,5 @@
-if (SecureLife.getToken()) location.replace('/app.html');
+if (sessionStorage.getItem('securelife_agent_token')) location.replace('/agent.html');
+else if (SecureLife.getToken()) location.replace('/app.html');
 SecureLife.setupPasswordToggles();
 
 const loginForm = document.querySelector('#login-form');
@@ -14,8 +15,17 @@ if (loginForm) {
     SecureLife.setBusy(button, true, 'Signing in…');
     try {
       const result = await SecureLife.api('/auth/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(loginForm))) });
-      SecureLife.setSession(result.token, result.user);
-      location.replace('/app.html');
+      if (result.role === 'agent') {
+        SecureLife.clearSession();
+        sessionStorage.setItem('securelife_agent_token', result.token);
+        sessionStorage.setItem('securelife_agent_user', JSON.stringify(result.agent));
+        location.replace('/agent.html');
+      } else {
+        sessionStorage.removeItem('securelife_agent_token');
+        sessionStorage.removeItem('securelife_agent_user');
+        SecureLife.setSession(result.token, result.user);
+        location.replace('/app.html');
+      }
     } catch (error) {
       SecureLife.showAlert(alertBox, error.message);
     } finally {

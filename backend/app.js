@@ -7,6 +7,8 @@ const authRoutes = require('./routes/auth');
 const portalRoutes = require('./routes/portal');
 const accidentRoutes = require('./routes/accidents');
 const agentRoutes = require('./routes/agent');
+const policyRoutes = require('./routes/policies');
+const insuranceRequestRoutes = require('./routes/insurance-requests');
 const config = require('./config');
 
 const app = express();
@@ -19,6 +21,8 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false }), authRoutes);
 app.use('/api/agent', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false }), agentRoutes);
 app.use('/api', accidentRoutes);
+app.use('/api', policyRoutes);
+app.use('/api', insuranceRequestRoutes);
 app.use('/api', portalRoutes);
 
 const frontend = path.join(config.rootDir, 'frontend');

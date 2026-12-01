@@ -6,6 +6,7 @@ const formatDate = (value, includeTime = false) => new Intl.DateTimeFormat('en-L
 const formatMoney = (value) => new Intl.NumberFormat('en-LK', { style:'currency', currency:'LKR', minimumFractionDigits:2 }).format(Number(value));
 const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[char]));
 let claimCache = [];
+let selectedPolicy = null;
 
 function initializeComingSoonCards() {
   const modal = document.createElement('div');
@@ -48,6 +49,7 @@ async function showPage(page, updateHash = true) {
   window.scrollTo({ top:0, behavior:'smooth' });
   if (page === 'notify') await loadProfile();
   if (page === 'claims') await loadClaims();
+  if (page === 'insurance') await loadInsuranceRequestPage();
   if (page === 'payments') await loadPayments();
   if (page === 'feedback') await loadReviews();
 }
@@ -71,6 +73,55 @@ $('#contact-form').addEventListener('submit', async (event) => {
   try { const result = await SecureLife.api('/inquiries', { method:'POST', body:JSON.stringify(Object.fromEntries(new FormData(form))) }); toast(result.message); form.reset(); }
   catch (error) { toast(error.message, 'error'); } finally { SecureLife.setBusy(button, false); }
 });
+
+function insuranceRequestRecord(request) {
+  return `<article class="claim-card"><div class="record-head"><div><span class="reference">${escapeHtml(request.reference_number)}</span><h3>${escapeHtml(request.vehicle_registration_number)} · ${escapeHtml(request.vehicle_model)}</h3></div><span class="status-pill ${statusClass(request.status)}">${escapeHtml(request.status)}</span></div><div class="claim-summary"><span><b>Vehicle</b>${escapeHtml(request.vehicle_type)}</span><span><b>Year</b>${request.manufacturing_year}</span><span><b>Preferred cover</b>${escapeHtml(request.preferred_insurance_type)}</span><span><b>Submitted</b>${formatDate(request.submitted_at, true)}</span></div>${request.agent_note ? `<p class="request-agent-note"><strong>Agent update:</strong> ${escapeHtml(request.agent_note)}</p>` : ''}</article>`;
+}
+
+async function loadInsuranceRequests() {
+  const list = $('#insurance-request-list');
+  list.innerHTML = '<div class="empty">Loading requests…</div>';
+  try {
+    const requests = await SecureLife.api('/insurance-requests');
+    list.innerHTML = requests.length ? requests.map(insuranceRequestRecord).join('') : '<div class="empty">You have not submitted an insurance request yet.</div>';
+  } catch (error) { list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
+}
+
+async function loadInsuranceRequestPage() {
+  try {
+    const [profile, policies] = await Promise.all([SecureLife.api('/auth/me'), SecureLife.api('/policies')]);
+    $('#requestFullName').value = profile.full_name;
+    $('#requestEmail').value = profile.email;
+    if (!$('#requestContactNumber').value) $('#requestContactNumber').value = profile.phone;
+    const select = $('#requestPreferredPolicy');
+    const previous = select.value;
+    select.innerHTML = '<option value="">Select preferred cover</option>' + policies.map((policy) => `<option value="${policy.id}">${escapeHtml(policy.name)} · ${formatMoney(policy.annual_premium)}/year</option>`).join('');
+    if (previous) select.value = previous;
+    $('#requestManufacturingYear').max = new Date().getFullYear() + 1;
+    await loadInsuranceRequests();
+  } catch (error) { toast(error.message, 'error'); }
+}
+
+$('#insurance-request-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+  const button = form.querySelector('button[type=submit]');
+  SecureLife.setBusy(button, true, 'Submitting request…');
+  try {
+    const result = await SecureLife.api('/insurance-requests', { method:'POST', body:JSON.stringify(Object.fromEntries(new FormData(form))) });
+    const request = result.request;
+    const confirmation = $('#insurance-request-confirmation');
+    confirmation.innerHTML = `<div class="confirmation-check">✓</div><div><span class="eyebrow eyebrow-blue">Request submitted</span><h2>${escapeHtml(request.reference_number)}</h2><p>${escapeHtml(result.message)}</p><div class="confirmation-details"><span><b>Vehicle</b>${escapeHtml(request.vehicle_registration_number)} · ${escapeHtml(request.vehicle_model)}</span><span><b>Preferred cover</b>${escapeHtml(request.preferred_insurance_type)}</span><span><b>Status</b><em class="status-pill pending">${escapeHtml(request.status)}</em></span></div></div>`;
+    confirmation.classList.remove('hidden');
+    form.reset();
+    await loadInsuranceRequestPage();
+    confirmation.scrollIntoView({ behavior:'smooth', block:'start' });
+  } catch (error) { toast(error.message, 'error'); }
+  finally { SecureLife.setBusy(button, false); }
+});
+
+$('#refresh-insurance-requests').addEventListener('click', loadInsuranceRequests);
 
 const paymentForm = $('#payment-form');
 const cardNumberInput = $('#cardNumber');
@@ -107,7 +158,9 @@ async function loadPayments() {
   const list = $('#payments-list');
   list.innerHTML = '<div class="empty">Loading payments…</div>';
   try {
-    const payments = await SecureLife.api('/payments');
+    const [payments, selection] = await Promise.all([SecureLife.api('/payments'), SecureLife.api('/my-policy')]);
+    selectedPolicy = selection.policy;
+    if (selectedPolicy && !$('#paymentPolicyNumber').value) $('#paymentPolicyNumber').value = selectedPolicy.policy_number;
     list.innerHTML = payments.length ? payments.map(paymentReceipt).join('') : '<div class="empty">You have no completed payments yet.</div>';
   } catch (error) { list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
 }

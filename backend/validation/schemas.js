@@ -77,4 +77,33 @@ const statusUpdate = z.object({
   note: z.string().trim().max(500, 'Note is too long.').optional().default('')
 });
 
-module.exports = { register, login, inquiry, claim, payment, feedback, accident, agentLogin, statusUpdate };
+const policySelection = z.object({ policyId: z.coerce.number().int().positive('Select a valid policy.') });
+const policyUpdate = z.object({
+  name: text('Policy name', 3, 100),
+  tagline: text('Tagline', 5, 160),
+  description: text('Description', 20, 1000),
+  annualPremium: z.coerce.number().positive('Annual premium must be greater than zero.').max(100000000),
+  coverageLimit: z.coerce.number().positive('Coverage limit must be greater than zero.').max(1000000000),
+  deductible: z.coerce.number().min(0, 'Deductible cannot be negative.').max(100000000),
+  benefits: z.array(text('Benefit', 3, 200)).min(1, 'Add at least one benefit.').max(12, 'Use no more than 12 benefits.'),
+  featured: z.boolean(),
+  active: z.boolean()
+});
+
+const insuranceRequest = z.object({
+  fullName: text('Full name', 2, 120),
+  email: z.email('Enter a valid email address.').max(160).transform((value) => value.toLowerCase()),
+  contactNumber: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid contact number.'),
+  vehicleRegistrationNumber: text('Vehicle registration number', 2, 30).transform((value) => value.toUpperCase()),
+  vehicleType: z.enum(['Car', 'Van', 'Motorcycle', 'Three Wheeler', 'Truck', 'Bus', 'Other']),
+  vehicleModel: text('Vehicle model', 2, 100),
+  manufacturingYear: z.coerce.number().int().min(1950, 'Enter a valid manufacturing year.').max(new Date().getFullYear() + 1, 'Manufacturing year cannot be in the distant future.'),
+  preferredPolicyId: z.coerce.number().int().positive('Select a preferred insurance type.'),
+  additionalDetails: z.string().trim().max(2000, 'Additional details are too long.').optional().default('')
+});
+const insuranceRequestUpdate = z.object({
+  status: z.enum(['Pending','Contacted','Quoted','Converted','Closed']),
+  note: z.string().trim().max(500, 'Note is too long.').optional().default('')
+});
+
+module.exports = { register, login, inquiry, claim, payment, feedback, accident, agentLogin, statusUpdate, policySelection, policyUpdate, insuranceRequest, insuranceRequestUpdate };

@@ -29,9 +29,19 @@ router.post('/login', validate(schemas.login), async (req, res, next) => {
     const { username, password } = req.validated;
     const result = await db.query('SELECT id, full_name, username, email, password_hash FROM users WHERE LOWER(username)=LOWER($1) OR LOWER(email)=LOWER($1)', [username]);
     const user = result.rows[0];
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) return res.status(401).json({ message: 'Invalid username or password.' });
-    const token = jwt.sign({ id: user.id, username: user.username, name: user.full_name, role: 'customer' }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
-    return res.json({ token, user: { id: user.id, fullName: user.full_name, username: user.username, email: user.email } });
+    if (user && await bcrypt.compare(password, user.password_hash)) {
+      const token = jwt.sign({ id: user.id, username: user.username, name: user.full_name, role: 'customer' }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
+      return res.json({ role:'customer', token, user: { id: user.id, fullName: user.full_name, username: user.username, email: user.email } });
+    }
+
+    const agentResult = await db.query(`SELECT id, full_name, username, password_hash FROM agents
+      WHERE (LOWER(username)=LOWER($1) OR LOWER(email)=LOWER($1)) AND active=TRUE`, [username]);
+    const agent = agentResult.rows[0];
+    if (agent && await bcrypt.compare(password, agent.password_hash)) {
+      const token = jwt.sign({ id: agent.id, username: agent.username, name: agent.full_name, role: 'agent' }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
+      return res.json({ role:'agent', token, agent: { id: agent.id, fullName: agent.full_name, username: agent.username } });
+    }
+    return res.status(401).json({ message: 'Invalid username or password.' });
   } catch (error) { return next(error); }
 });
 

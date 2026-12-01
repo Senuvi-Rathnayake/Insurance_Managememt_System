@@ -34,4 +34,37 @@ async function seedMockReviews() {
   }
 }
 
-module.exports = { seedDevelopmentAgent, seedMockReviews };
+const vehiclePolicies = [
+  {
+    code:'MOTOR-ESSENTIAL', name:'Essential Motor', tagline:'Reliable protection for everyday driving',
+    description:'A practical plan covering the most important third-party and accident risks for budget-conscious drivers.',
+    annualPremium:18500, coverageLimit:1000000, deductible:25000, featured:false, order:1,
+    benefits:['Third-party bodily injury cover','Third-party property damage','Accidental vehicle damage','24/7 accident notification support']
+  },
+  {
+    code:'MOTOR-COMPREHENSIVE', name:'Comprehensive Motor', tagline:'Balanced cover for your vehicle and the road ahead',
+    description:'Broader protection for collisions, theft, fire and weather damage, with useful roadside support.',
+    annualPremium:36500, coverageLimit:3000000, deductible:15000, featured:true, order:2,
+    benefits:['Everything in Essential Motor','Theft and fire protection','Flood and natural hazard cover','Island-wide roadside assistance','Windscreen damage cover']
+  },
+  {
+    code:'MOTOR-PREMIUM', name:'Premium Motor Plus', tagline:'Maximum confidence with enhanced benefits',
+    description:'Our highest level of vehicle protection with a larger cover limit, lower excess and priority assistance.',
+    annualPremium:59500, coverageLimit:5000000, deductible:7500, featured:false, order:3,
+    benefits:['Everything in Comprehensive Motor','Personal accident benefit','Replacement vehicle allowance','Priority claim handling','No-claim bonus protection','Emergency towing and accommodation']
+  }
+];
+
+async function seedVehiclePolicies() {
+  for (const policy of vehiclePolicies) {
+    const existing = await db.query('SELECT id FROM insurance_policies WHERE code=$1', [policy.code]);
+    if (!existing.rows[0]) {
+      await db.query(`INSERT INTO insurance_policies
+        (code, name, tagline, description, annual_premium, coverage_limit, deductible, benefits, featured, display_order)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [policy.code, policy.name, policy.tagline, policy.description,
+        policy.annualPremium, policy.coverageLimit, policy.deductible, JSON.stringify(policy.benefits), policy.featured, policy.order]);
+    }
+  }
+}
+
+module.exports = { seedDevelopmentAgent, seedMockReviews, seedVehiclePolicies };

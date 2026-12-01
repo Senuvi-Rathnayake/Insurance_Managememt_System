@@ -37,6 +37,9 @@
         <button id="refresh-agent" class="btn btn-outline">Refresh claims</button>
       </div>
 
+      <div class="agent-admin-nav"><button class="active" type="button" data-agent-panel="claims">Customer claims</button><button type="button" data-agent-panel="requests">Insurance requests</button><button type="button" data-agent-panel="policies">Manage policies</button></div>
+
+      <div id="agent-claims-panel">
       <div class="agent-metrics" aria-label="Claim summary">
         <article><span>All claims</span><strong id="metric-total">0</strong></article>
         <article><span>Awaiting review</span><strong id="metric-pending">0</strong></article>
@@ -50,6 +53,17 @@
       </div>
 
       <div id="agent-notifications" class="agent-grid"><div class="empty">Loading notifications…</div></div>
+      </div>
+
+      <div id="agent-policies-panel" class="hidden">
+        <div class="policy-admin-heading"><div><span class="eyebrow eyebrow-blue">Product catalogue</span><h2>Edit vehicle policies</h2><p>Changes are immediately visible to customers. Existing customer selections keep their policy number.</p></div><button id="refresh-agent-policies" class="btn btn-outline" type="button">Refresh policies</button></div>
+        <div id="agent-policy-list" class="agent-policy-list"><div class="empty">Loading policies…</div></div>
+      </div>
+
+      <div id="agent-requests-panel" class="hidden">
+        <div class="policy-admin-heading"><div><span class="eyebrow eyebrow-blue">New business</span><h2>Vehicle insurance requests</h2><p>Review customer and vehicle details, record contact progress, and add a customer-visible note.</p></div><button id="refresh-agent-requests" class="btn btn-outline" type="button">Refresh requests</button></div>
+        <div id="agent-request-list" class="agent-grid"><div class="empty">Loading insurance requests…</div></div>
+      </div>
     </section>
   </main>
   <div id="toast-zone" class="toast-zone"></div>
